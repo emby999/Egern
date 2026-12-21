@@ -1,0 +1,38 @@
+name: Sync upstream
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Sync main from upstream
+        run: |
+          git remote add upstream https://github.com/IBL3ND/Egern.git || true
+          git fetch upstream
+          git checkout main
+          BEFORE=$(git rev-parse HEAD)
+          git merge upstream/main --no-commit --no-ff || true
+          if git diff --name-only --diff-filter=U | grep -qv '^\.github/workflows/\|^clean/'; then echo "merge conflicts outside workflows/clean"; exit 1; fi
+          git rm -rf --ignore-unmatch .github/workflows >/dev/null 2>&1 || true
+          git checkout $BEFORE -- .github/workflows || true
+          git add -A
+          git diff --cached --quiet || git commit -m "Sync upstream $(date -u +%F)"
+      - name: Regenerate clean Egern configs
+        run: |
+          python3 .github/scripts/clean_egern.py
+          git add clean
+          git diff --cached --quiet || git commit -m "Regenerate clean Egern configs"
+      - name: Push synced main
+        run: git push origin main
